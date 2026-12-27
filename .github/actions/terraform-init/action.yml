@@ -1,0 +1,37 @@
+name: Terraform init with remote state
+description: Installs Terraform, prepares the state storage account in the lab resource group, and runs terraform init.
+runs:
+  using: composite
+  steps:
+    - uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: "~1.17"
+        terraform_wrapper: false
+
+    # State lives in a storage account in the lab resource group (created on first run).
+    # It is NOT kept as a workflow artifact: state holds the API key and this repo is public.
+    - name: Prepare remote state storage
+      shell: bash
+      working-directory: terraform
+      run: |
+        az login --service-principal --username "$ARM_CLIENT_ID" --password="$ARM_CLIENT_SECRET" --tenant "$ARM_TENANT_ID" --output none
+        az account set --subscription "$ARM_SUBSCRIPTION_ID"
+        if ! az storage account show -n "$TFSTATE_STORAGE_ACCOUNT" -g "$TF_VAR_resource_group_name" --output none 2>/dev/null; then
+          az storage account create -n "$TFSTATE_STORAGE_ACCOUNT" -g "$TF_VAR_resource_group_name" -l "$TF_VAR_location" \
+            --sku Standard_LRS --min-tls-version TLS1_2 --allow-blob-public-access false --output none
+        fi
+        key=$(az storage account keys list -n "$TFSTATE_STORAGE_ACCOUNT" -g "$TF_VAR_resource_group_name" --query "[0].value" -o tsv)
+        echo "::add-mask::$key"
+        az storage container create -n tfstate --account-name "$TFSTATE_STORAGE_ACCOUNT" --account-key "$key" --output none
+        # Use the azurerm backend in CI only; local runs keep local state.
+        printf 'terraform {\n  backend "azurerm" {}\n}\n' > backend_override.tf
+
+    - name: terraform init
+      shell: bash
+      working-directory: terraform
+      run: |
+        terraform init \
+          -backend-config="resource_group_name=$TF_VAR_resource_group_name" \
+          -backend-config="storage_account_name=$TFSTATE_STORAGE_ACCOUNT" \
+          -backend-config="container_name=tfstate" \
+          -backend-config="key=foundry-chatbot.tfstate"

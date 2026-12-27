@@ -1,0 +1,119 @@
+name: Terraform
+
+# plan                   : on pull requests and pushes to main that touch terraform/
+# plan / apply / destroy : by hand, Actions tab > Terraform > Run workflow
+on:
+  pull_request:
+    paths: ["terraform/**"]
+  push:
+    branches: [main]
+    paths: ["terraform/**"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to run"
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+
+permissions:
+  contents: read
+
+# Never run two Terraform jobs against the same state at once.
+concurrency:
+  group: terraform-state
+  cancel-in-progress: false
+
+env:
+  # Service principal from the lab page (Settings > Secrets and variables > Actions > Secrets)
+  ARM_CLIENT_ID: ${{ secrets.ARM_CLIENT_ID }}
+  ARM_CLIENT_SECRET: ${{ secrets.ARM_CLIENT_SECRET }}
+  ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
+  # Inputs (Settings > Secrets and variables > Actions > Variables)
+  TF_VAR_resource_group_name: ${{ vars.RESOURCE_GROUP_NAME }}
+  TF_VAR_foundry_name: ${{ vars.FOUNDRY_NAME }}
+  TF_VAR_location: ${{ vars.LOCATION || 'eastus' }}
+  TF_VAR_chatbot_env_path: "" # no chatbot .env on the runner
+  TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  check:
+    name: fmt + validate
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.cfg.outputs.configured }}
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.17"
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate
+      - name: Are Azure secrets and variables set?
+        id: cfg
+        run: |
+          missing=""
+          for v in ARM_CLIENT_ID ARM_CLIENT_SECRET ARM_TENANT_ID ARM_SUBSCRIPTION_ID TF_VAR_resource_group_name TF_VAR_foundry_name TFSTATE_STORAGE_ACCOUNT; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::Skipping plan/apply: missing$missing. See terraform/README.md, section 'GitHub Actions'."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  plan:
+    name: plan
+    needs: check
+    if: needs.check.outputs.configured == 'true' && (github.event_name != 'workflow_dispatch' || inputs.action == 'plan')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/terraform-init
+      - name: terraform plan
+        working-directory: terraform
+        run: |
+          terraform plan -no-color | tee plan.txt
+          { echo "### terraform plan"; echo '```'; grep -E '^(Plan:|No changes|  # )' plan.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: ${{ inputs.action }}
+    needs: check
+    if: needs.check.outputs.configured == 'true' && github.event_name == 'workflow_dispatch' && inputs.action != 'plan'
+    runs-on: ubuntu-latest
+    # Add required reviewers to the "lab" environment to approve each apply/destroy.
+    environment: lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/terraform-init
+      - name: terraform plan
+        working-directory: terraform
+        env:
+          ACTION: ${{ inputs.action }}
+        run: |
+          if [ "$ACTION" = "destroy" ]; then flag="-destroy"; else flag=""; fi
+          terraform plan $flag -out=tfplan -no-color | tee plan.txt
+          { echo "### terraform plan ($ACTION)"; echo '```'; grep -E '^(Plan:|No changes|  # )' plan.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: terraform apply
+        working-directory: terraform
+        run: terraform apply -no-color tfplan
+      - name: Outputs
+        if: inputs.action == 'apply'
+        working-directory: terraform
+        run: |
+          {
+            echo "### Outputs"
+            echo '```'
+            terraform output -no-color | grep -v '^api_key'
+            echo '```'
+            echo "The API key is never printed here: read it from the portal (Keys and Endpoint)."
+          } >> "$GITHUB_STEP_SUMMARY"

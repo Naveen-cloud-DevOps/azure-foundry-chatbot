@@ -9,6 +9,7 @@ A small local chatbot backed by an Azure AI Foundry `gpt-5-mini` deployment, wit
 │   ├── app.py          local server (Python standard library only): serves the page, calls Azure
 │   └── index.html      chat page
 ├── terraform/          creates Foundry resource + project + model deployment, writes chatbot/.env
+├── .github/workflows/terraform.yml   CI: fmt/validate/plan on changes; plan/apply/destroy by hand
 ├── screenshots/        the portal screenshots used in the guide
 ├── test-10-requests.ps1  sends 10 test requests to the configured deployment
 └── .env.example        template for chatbot/.env

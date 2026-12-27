@@ -55,6 +55,44 @@ terraform output -raw api_key      # the key; keep it private
 terraform destroy          # type yes
 ```
 
+## GitHub Actions
+
+`.github/workflows/terraform.yml` runs this configuration from GitHub.
+
+| Trigger | What runs |
+|---------|-----------|
+| Pull request or push to `main` that changes `terraform/` | `fmt -check`, `validate`, then `plan` |
+| **Actions** > **Terraform** > **Run workflow**, action `plan` | `plan` |
+| **Run workflow**, action `apply` or `destroy` | `plan`, then `apply` (in the `lab` environment) |
+
+Until the secrets and variables below are set, the workflow only runs `fmt` and `validate`, and skips plan/apply with a notice.
+
+**State.** In CI, state is stored in an Azure Storage account inside the lab resource group (`tfstate` container, blob `foundry-chatbot.tfstate`); the workflow creates the account on the first run. State is never uploaded as a workflow artifact, because it holds the API key and the repo is public. Local runs still use local state.
+
+### One-time setup per sandbox
+
+Every new sandbox has new credentials and a new resource group, so update these each time (repo **Settings** > **Secrets and variables** > **Actions**), or with the GitHub CLI:
+
+```powershell
+# Secrets
+gh secret set ARM_CLIENT_ID       --body "<Application Client ID>"
+gh secret set ARM_CLIENT_SECRET   --body "<Secret>"
+gh secret set ARM_TENANT_ID       --body "84f1e4ea-8554-43e1-8709-f0b8589ea118"   # realhandsonlabs.com tenant ID
+gh secret set ARM_SUBSCRIPTION_ID --body "<subscription id from the Sandbox URL>"
+
+# Variables
+gh variable set RESOURCE_GROUP_NAME     --body "<resource group from the Sandbox URL>"
+gh variable set FOUNDRY_NAME            --body "foundry-gh-<something>"     # unique, lowercase
+gh variable set TFSTATE_STORAGE_ACCOUNT --body "tfstate<something>"         # 3-24 lowercase letters/digits, globally unique
+# optional: gh variable set LOCATION --body "eastus"
+```
+
+Optional: in **Settings** > **Environments**, create `lab` and add yourself as a required reviewer, so every apply and destroy waits for your approval.
+
+Then run **Actions** > **Terraform** > **Run workflow** > `apply`. The run summary shows the plan and the outputs; the API key is never printed (read it in the portal under **Keys and Endpoint**, or run Terraform locally).
+
+**New sandbox, old state.** The state storage lives in the sandbox, so it is deleted with it; the next run starts with empty state. Set a fresh `TFSTATE_STORAGE_ACCOUNT` name if the old one is still reserved.
+
 ## Lab notes
 
 - **Existing resource group only.** The lab role works inside its one resource group, so the config takes its name instead of creating a group.
