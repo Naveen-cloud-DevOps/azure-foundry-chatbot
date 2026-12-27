@@ -1,18 +1,18 @@
-# Azure AI Foundry chatbot
+﻿# Azure AI Foundry chatbot
 
 A small local chatbot backed by an Azure AI Foundry `gpt-5-mini` deployment, with three ways to set up Azure: the portal (step-by-step guide with screenshots), the Azure CLI, or Terraform.
 
 ```
 .
-├── Azure-AI-Foundry-chatbot-deployment-guide.pdf   end-to-end guide with screenshots (34 pages)
-├── chatbot/
-│   ├── app.py          local server (Python standard library only): serves the page, calls Azure
-│   └── index.html      chat page
-├── terraform/          creates Foundry resource + project + model deployment, writes chatbot/.env
-├── .github/workflows/terraform.yml   CI: fmt/validate/plan on changes; plan/apply/destroy by hand
-├── screenshots/        the portal screenshots used in the guide
-├── test-10-requests.ps1  sends 10 test requests to the configured deployment
-└── .env.example        template for chatbot/.env
+â”œâ”€â”€ Azure-AI-Foundry-chatbot-deployment-guide.pdf   end-to-end guide with screenshots (41 pages)
+â”œâ”€â”€ chatbot/
+â”‚   â”œâ”€â”€ app.py          local server (Python standard library only): serves the page, calls Azure
+â”‚   â””â”€â”€ index.html      chat page
+â”œâ”€â”€ terraform/          creates Foundry resource + project + model deployment, writes chatbot/.env
+â”œâ”€â”€ .github/workflows/terraform.yml   CI: fmt/validate/plan on changes; plan/apply/destroy by hand
+â”œâ”€â”€ screenshots/        the portal screenshots used in the guide
+â”œâ”€â”€ test-10-requests.ps1  sends 10 test requests to the configured deployment
+â””â”€â”€ .env.example        template for chatbot/.env
 ```
 
 ## Quick start
