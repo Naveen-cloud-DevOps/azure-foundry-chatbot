@@ -1,0 +1,14 @@
+# Secrets
+.env
+chatbot/.env
+
+# Terraform state and local settings (state holds the API key)
+terraform/.terraform/
+*.tfstate
+*.tfstate.*
+terraform/terraform.tfvars
+crash.log
+
+# Python
+__pycache__/
+*.pyc

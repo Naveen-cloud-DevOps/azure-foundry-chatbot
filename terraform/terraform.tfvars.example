@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars and edit. Values come from the lab's Sandbox URL.
+resource_group_name = "1497-xxxxxxxx-az-open-ai-gpt-5-6-terra"
+foundry_name        = "foundry-tf-xxxx" # unique, lowercase
+
+# Optional overrides
+# location        = "eastus"
+# project_name    = "lab-project"
+# deployment_name = "gpt-5-mini"
+# model_name      = "gpt-5-mini"
+# model_version   = "2025-08-07"
+# capacity        = 1

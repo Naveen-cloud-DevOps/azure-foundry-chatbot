@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foundry Chatbot</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6b7280; --accent:#2563eb; --user:#2563eb; --bot:#eef1f5; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1218; --card:#171b23; --text:#e6e8ec; --muted:#9aa1ad; --bot:#222834; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); display:flex; justify-content:center; height:100vh; }
+  .app { width:100%; max-width:760px; display:flex; flex-direction:column; height:100%; padding:16px; gap:12px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; }
+  header h1 { font-size:18px; margin:0; }
+  header span { color:var(--muted); font-size:13px; }
+  #log { flex:1; overflow-y:auto; background:var(--card); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:80%; padding:10px 14px; border-radius:14px; white-space:pre-wrap; word-wrap:break-word; }
+  .user { align-self:flex-end; background:var(--user); color:#fff; border-bottom-right-radius:4px; }
+  .bot { align-self:flex-start; background:var(--bot); border-bottom-left-radius:4px; }
+  .meta { font-size:11px; color:var(--muted); margin-top:4px; }
+  .err { align-self:center; color:#dc2626; font-size:13px; }
+  form { display:flex; gap:8px; }
+  textarea { flex:1; resize:none; padding:10px 12px; border-radius:10px; border:1px solid #c9ced6; background:var(--card); color:var(--text); font:inherit; height:48px; }
+  button { padding:0 18px; border:0; border-radius:10px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .ghost { background:transparent; color:var(--muted); border:1px solid #c9ced6; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1>Foundry Chatbot</h1><span>Azure OpenAI / AI Foundry</span></header>
+  <div id="log"><div class="msg bot">Hi! I'm running on your Azure AI Foundry deployment. Ask me anything.</div></div>
+  <form id="f">
+    <textarea id="q" placeholder="Type a message… (Enter to send, Shift+Enter for new line)" autofocus></textarea>
+    <button id="send">Send</button>
+    <button type="button" class="ghost" id="clear">Clear</button>
+  </form>
+</div>
+<script>
+const log = document.getElementById('log'), q = document.getElementById('q'), send = document.getElementById('send');
+let history = [];
+
+function add(cls, text, meta) {
+  const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text;
+  if (meta) { const m = document.createElement('div'); m.className = 'meta'; m.textContent = meta; d.appendChild(m); }
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+}
+
+async function ask() {
+  const text = q.value.trim(); if (!text) return;
+  q.value = ''; add('user', text); history.push({ role: 'user', content: text });
+  send.disabled = true; const pending = add('bot', '…');
+  const t0 = performance.now();
+  try {
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history }) });
+    const data = await r.json();
+    pending.remove();
+    if (!r.ok) { history.pop(); const e = document.createElement('div'); e.className = 'err'; e.textContent = 'Error ' + r.status + ': ' + data.error; log.appendChild(e); return; }
+    history.push({ role: 'assistant', content: data.reply });
+    add('bot', data.reply, `${data.model} · ${data.tokens} tokens · ${Math.round(performance.now() - t0)} ms`);
+  } catch (e) { pending.remove(); history.pop(); add('err', 'Network error: ' + e.message); }
+  finally { send.disabled = false; q.focus(); }
+}
+
+document.getElementById('f').onsubmit = e => { e.preventDefault(); ask(); };
+q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } };
+document.getElementById('clear').onclick = () => { history = []; log.innerHTML = ''; add('bot', 'Conversation cleared.'); };
+</script>
+</body>
+</html>
