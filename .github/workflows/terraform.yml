@@ -86,7 +86,7 @@ jobs:
           { echo "### terraform plan"; echo '```'; grep -E '^(Plan:|No changes|  # )' plan.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   apply:
-    name: ${{ inputs.action }}
+    name: apply / destroy
     needs: check
     if: needs.check.outputs.configured == 'true' && github.event_name == 'workflow_dispatch' && inputs.action != 'plan'
     runs-on: ubuntu-latest
